@@ -11,6 +11,14 @@ const Drone3D = preload("res://scripts/drone_3d.gd")
 const Player3D = preload("res://scripts/player_3d.gd")
 const DroneSwarm = preload("res://scripts/drone_swarm.gd")
 
+const CouchNav = preload("res://addons/couch_ui/couch_nav.gd")
+const CouchMenuShell = preload("res://addons/couch_ui/couch_menu_shell.gd")
+const CouchNameModal = preload("res://addons/couch_ui/couch_name_modal.gd")
+const CouchPauseOverlay = preload("res://addons/couch_ui/couch_pause_overlay.gd")
+const CouchMatchOverOverlay = preload("res://addons/couch_ui/couch_match_over_overlay.gd")
+const CouchLeaderboard = preload("res://addons/couch_ui/couch_leaderboard.gd")
+const CouchTouchOverlay = preload("res://addons/couch_ui/couch_touch_overlay.gd")
+
 @export var level_path: String = "res://levels/doom_e1m1_arena.vec"
 @export var projectile_pool_size: int = 50
 @export var drone_pool_size: int = 25
@@ -32,6 +40,22 @@ var stats_label: Label = null
 var game_over_panel: Panel = null
 var crosshair: Control = null
 
+# Singleplayer Couch UI
+var in_lobby: bool = true
+var player_name: String = "SURVIVOR"
+var start_first_person: bool = true
+var ui_canvas: CanvasLayer = null
+var ui_shell: CouchMenuShell = null
+var ui_view_btn: Button = null
+var ui_name_btn: Button = null
+var ui_lb_btn: Button = null
+var ui_lb_label: Label = null
+var ui_pause: CouchPauseOverlay = null
+var ui_match_over: CouchMatchOverOverlay = null
+var ui_name_modal: CouchNameModal = null
+var ui_touch: CouchTouchOverlay = null
+var couch_lb: CouchLeaderboard = null
+
 class Crosshair extends Control:
 	func _draw() -> void:
 		var col = Color(0.2, 1.0, 0.4, 0.85)
@@ -49,6 +73,8 @@ func _ready() -> void:
 	_setup_player()
 	_setup_swarm()
 	_setup_hud()
+	_setup_couch_ui()
+	_enter_lobby()
 
 func _setup_world_containers() -> void:
 	arena_container = Node3D.new()
@@ -185,6 +211,152 @@ func _setup_hud() -> void:
 
 	hud_layer.add_child(game_over_panel)
 
+func _setup_couch_ui() -> void:
+	ui_canvas = CanvasLayer.new()
+	ui_canvas.layer = 30
+	add_child(ui_canvas)
+
+	couch_lb = CouchLeaderboard.new("cyber_arena")
+
+	ui_shell = CouchMenuShell.new("CYBER ARENA 3D", "VGLC Vector Survivor")
+	ui_shell.set_singleplayer_mode(true, "🎥 PERSPEKTIVE", "👤 PILOT & REGELN", "📊 HIGHSCORES")
+	ui_canvas.add_child(ui_shell)
+	ui_shell.start_requested.connect(_start_game)
+
+	# ARENA (= Perspektive)
+	ui_view_btn = Button.new()
+	ui_view_btn.custom_minimum_size = Vector2(420, 48)
+	ui_view_btn.pressed.connect(func():
+		start_first_person = not start_first_person
+		_update_arena_ui()
+		_update_summary()
+	)
+	ui_shell.arena_box.add_child(ui_view_btn)
+	ui_shell.wire_subpage_focus(CouchMenuShell.Page.ARENA, [ui_view_btn])
+
+	# MATCH (= Pilot-Name)
+	ui_name_btn = Button.new()
+	ui_name_btn.custom_minimum_size = Vector2(420, 48)
+	ui_name_btn.pressed.connect(func(): ui_name_modal.open(0, player_name))
+	ui_shell.match_box.add_child(ui_name_btn)
+	ui_shell.wire_subpage_focus(CouchMenuShell.Page.MATCH, [ui_name_btn])
+
+	# EXTRA (= Highscores)
+	var lb_row := HBoxContainer.new()
+	lb_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lb_row.add_theme_constant_override("separation", 12)
+	ui_shell.extra_box.add_child(lb_row)
+	ui_lb_btn = Button.new()
+	ui_lb_btn.text = "REFRESH"
+	ui_lb_btn.custom_minimum_size = Vector2(180, 40)
+	ui_lb_btn.pressed.connect(_refresh_lb)
+	lb_row.add_child(ui_lb_btn)
+	var lb_reset := Button.new()
+	lb_reset.text = "RESET"
+	lb_reset.custom_minimum_size = Vector2(150, 40)
+	lb_reset.pressed.connect(func():
+		couch_lb.reset_all()
+		_refresh_lb()
+	)
+	lb_row.add_child(lb_reset)
+	ui_lb_label = Label.new()
+	ui_lb_label.custom_minimum_size = Vector2(540, 160)
+	ui_lb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ui_shell.extra_box.add_child(ui_lb_label)
+	CouchNav.wire_row_focus([ui_lb_btn, lb_reset], true)
+	ui_shell.wire_subpage_focus(CouchMenuShell.Page.EXTRA, [ui_lb_btn])
+
+	# OVERLAYS
+	ui_pause = CouchPauseOverlay.new()
+	ui_canvas.add_child(ui_pause)
+	ui_pause.resumed.connect(func():
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	ui_pause.restarted.connect(func():
+		get_tree().paused = false
+		_start_game()
+	)
+	ui_pause.returned_to_lobby.connect(func():
+		get_tree().paused = false
+		_enter_lobby()
+	)
+
+	ui_match_over = CouchMatchOverOverlay.new()
+	ui_canvas.add_child(ui_match_over)
+	ui_match_over.rematch_pressed.connect(_start_game)
+	ui_match_over.lobby_pressed.connect(_enter_lobby)
+
+	ui_name_modal = CouchNameModal.new()
+	ui_canvas.add_child(ui_name_modal)
+	ui_name_modal.name_confirmed.connect(func(_s: int, new_name: String):
+		player_name = new_name
+		_update_match_ui()
+		_update_summary()
+	)
+
+	ui_touch = CouchTouchOverlay.new()
+	ui_canvas.add_child(ui_touch)
+	ui_touch.set_gameplay_active(false)
+
+	_update_arena_ui()
+	_update_match_ui()
+	_refresh_lb()
+	_update_summary()
+
+func _update_arena_ui() -> void:
+	if ui_view_btn:
+		ui_view_btn.text = "ANSICHT: %s" % ("EGO-PERSPEKTIVE" if start_first_person else "3D-AUFSICHT")
+
+func _update_match_ui() -> void:
+	if ui_name_btn:
+		ui_name_btn.text = "PILOTNAME: %s (ÄNDERN)" % player_name
+
+func _update_summary() -> void:
+	if ui_shell:
+		var v := "Ego" if start_first_person else "3D-Aufsicht"
+		ui_shell.set_summary("Pilot: %s | Ansicht: %s" % [player_name, v])
+
+func _refresh_lb() -> void:
+	if ui_lb_label and couch_lb:
+		ui_lb_label.text = couch_lb.format_table("Kills", 8)
+
+func _enter_lobby() -> void:
+	in_lobby = true
+	if hud_layer:
+		hud_layer.visible = false
+	if player:
+		player.set_physics_process(false)
+	if drone_swarm:
+		drone_swarm.set_physics_process(false)
+	if ui_match_over:
+		ui_match_over.visible = false
+	if ui_touch:
+		ui_touch.set_gameplay_active(false)
+	if ui_shell:
+		ui_shell.visible = true
+		ui_shell.show_page(CouchMenuShell.Page.MAIN)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _start_game() -> void:
+	in_lobby = false
+	if ui_shell:
+		ui_shell.visible = false
+	if ui_match_over:
+		ui_match_over.visible = false
+	if hud_layer:
+		hud_layer.visible = true
+	if ui_touch:
+		ui_touch.set_gameplay_active(true)
+	if player:
+		player.set_physics_process(true)
+		var target_mode := Player3D.ViewMode.FIRST_PERSON if start_first_person else Player3D.ViewMode.THIRD_PERSON_OVERVIEW
+		if player.current_view != target_mode:
+			player.toggle_view_mode()
+	if drone_swarm:
+		drone_swarm.set_physics_process(true)
+	_restart_arena()
+
 func _on_player_fired(spawn_pos: Vector3, shoot_dir: Vector3) -> void:
 	var proj: Projectile3D = projectile_pool.acquire() as Projectile3D
 	if proj:
@@ -192,8 +364,21 @@ func _on_player_fired(spawn_pos: Vector3, shoot_dir: Vector3) -> void:
 		drone_swarm.register_projectile(proj)
 
 func _on_player_died() -> void:
-	game_over_panel.visible = true
+	if in_lobby:
+		return
+	if player:
+		player.set_physics_process(false)
+	if drone_swarm:
+		drone_swarm.set_physics_process(false)
+	if ui_touch:
+		ui_touch.set_gameplay_active(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var kills := drone_swarm.kills_count if drone_swarm else 0
+	if couch_lb:
+		couch_lb.record_match([player_name], [player_name] if kills > 0 else [], false, {player_name: kills})
+		_refresh_lb()
+	if ui_match_over:
+		ui_match_over.open("💀 GAME OVER 💀", "Pilot: %s — Abschüsse: %d" % [player_name, kills])
 
 func _on_perspective_changed(is_first_person: bool) -> void:
 	if crosshair:
@@ -221,7 +406,14 @@ func _update_hud_stats() -> void:
 	]
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
+	if in_lobby:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().paused = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if ui_pause:
+			ui_pause.open()
+	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_restart_arena()
 
