@@ -11,13 +11,13 @@ const Drone3D = preload("res://scripts/drone_3d.gd")
 const Player3D = preload("res://scripts/player_3d.gd")
 const DroneSwarm = preload("res://scripts/drone_swarm.gd")
 
-const CouchNav = preload("res://addons/couch_ui/couch_nav.gd")
-const CouchMenuShell = preload("res://addons/couch_ui/couch_menu_shell.gd")
-const CouchNameModal = preload("res://addons/couch_ui/couch_name_modal.gd")
-const CouchPauseOverlay = preload("res://addons/couch_ui/couch_pause_overlay.gd")
-const CouchMatchOverOverlay = preload("res://addons/couch_ui/couch_match_over_overlay.gd")
-const CouchLeaderboard = preload("res://addons/couch_ui/couch_leaderboard.gd")
-const CouchTouchOverlay = preload("res://addons/couch_ui/couch_touch_overlay.gd")
+const ArcadeNav = preload("res://addons/arcade_ui/arcade_nav.gd")
+const ArcadeMenuShell = preload("res://addons/arcade_ui/arcade_menu_shell.gd")
+const ArcadeNameModal = preload("res://addons/arcade_ui/arcade_name_modal.gd")
+const ArcadePauseOverlay = preload("res://addons/arcade_ui/arcade_pause_overlay.gd")
+const ArcadeMatchOverOverlay = preload("res://addons/arcade_ui/arcade_match_over_overlay.gd")
+const ArcadeLeaderboard = preload("res://addons/arcade_ui/arcade_leaderboard.gd")
+const ArcadeTouchOverlay = preload("res://addons/arcade_ui/arcade_touch_overlay.gd")
 
 @export var level_path: String = "res://levels/doom_e1m1_arena.vec"
 @export var projectile_pool_size: int = 50
@@ -45,16 +45,16 @@ var in_lobby: bool = true
 var player_name: String = "SURVIVOR"
 var start_first_person: bool = true
 var ui_canvas: CanvasLayer = null
-var ui_shell: CouchMenuShell = null
+var ui_shell: ArcadeMenuShell = null
 var ui_view_btn: Button = null
 var ui_name_btn: Button = null
 var ui_lb_btn: Button = null
 var ui_lb_label: Label = null
-var ui_pause: CouchPauseOverlay = null
-var ui_match_over: CouchMatchOverOverlay = null
-var ui_name_modal: CouchNameModal = null
-var ui_touch: CouchTouchOverlay = null
-var couch_lb: CouchLeaderboard = null
+var ui_pause: ArcadePauseOverlay = null
+var ui_match_over: ArcadeMatchOverOverlay = null
+var ui_name_modal: ArcadeNameModal = null
+var ui_touch: ArcadeTouchOverlay = null
+var couch_lb: ArcadeLeaderboard = null
 
 class Crosshair extends Control:
 	func _draw() -> void:
@@ -216,9 +216,9 @@ func _setup_couch_ui() -> void:
 	ui_canvas.layer = 30
 	add_child(ui_canvas)
 
-	couch_lb = CouchLeaderboard.new("cyber_arena")
+	couch_lb = ArcadeLeaderboard.new("cyber_arena")
 
-	ui_shell = CouchMenuShell.new("CYBER ARENA 3D", "VGLC Vector Survivor")
+	ui_shell = ArcadeMenuShell.new("CYBER ARENA 3D", "VGLC Vector Survivor")
 	ui_shell.set_singleplayer_mode(true, "🎥 PERSPEKTIVE", "👤 PILOT & REGELN", "📊 HIGHSCORES")
 	ui_canvas.add_child(ui_shell)
 	ui_shell.start_requested.connect(_start_game)
@@ -232,14 +232,14 @@ func _setup_couch_ui() -> void:
 		_update_summary()
 	)
 	ui_shell.arena_box.add_child(ui_view_btn)
-	ui_shell.wire_subpage_focus(CouchMenuShell.Page.ARENA, [ui_view_btn])
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.ARENA, [ui_view_btn])
 
 	# MATCH (= Pilot-Name)
 	ui_name_btn = Button.new()
 	ui_name_btn.custom_minimum_size = Vector2(420, 48)
 	ui_name_btn.pressed.connect(func(): ui_name_modal.open(0, player_name))
 	ui_shell.match_box.add_child(ui_name_btn)
-	ui_shell.wire_subpage_focus(CouchMenuShell.Page.MATCH, [ui_name_btn])
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.MATCH, [ui_name_btn])
 
 	# EXTRA (= Highscores)
 	var lb_row := HBoxContainer.new()
@@ -263,11 +263,11 @@ func _setup_couch_ui() -> void:
 	ui_lb_label.custom_minimum_size = Vector2(540, 160)
 	ui_lb_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui_shell.extra_box.add_child(ui_lb_label)
-	CouchNav.wire_row_focus([ui_lb_btn, lb_reset], true)
-	ui_shell.wire_subpage_focus(CouchMenuShell.Page.EXTRA, [ui_lb_btn])
+	ArcadeNav.wire_row_focus([ui_lb_btn, lb_reset], true)
+	ui_shell.wire_subpage_focus(ArcadeMenuShell.Page.EXTRA, [ui_lb_btn])
 
 	# OVERLAYS
-	ui_pause = CouchPauseOverlay.new()
+	ui_pause = ArcadePauseOverlay.new()
 	ui_canvas.add_child(ui_pause)
 	ui_pause.resumed.connect(func():
 		get_tree().paused = false
@@ -282,12 +282,12 @@ func _setup_couch_ui() -> void:
 		_enter_lobby()
 	)
 
-	ui_match_over = CouchMatchOverOverlay.new()
+	ui_match_over = ArcadeMatchOverOverlay.new()
 	ui_canvas.add_child(ui_match_over)
 	ui_match_over.rematch_pressed.connect(_start_game)
 	ui_match_over.lobby_pressed.connect(_enter_lobby)
 
-	ui_name_modal = CouchNameModal.new()
+	ui_name_modal = ArcadeNameModal.new()
 	ui_canvas.add_child(ui_name_modal)
 	ui_name_modal.name_confirmed.connect(func(_s: int, new_name: String):
 		player_name = new_name
@@ -295,7 +295,7 @@ func _setup_couch_ui() -> void:
 		_update_summary()
 	)
 
-	ui_touch = CouchTouchOverlay.new()
+	ui_touch = ArcadeTouchOverlay.new()
 	ui_canvas.add_child(ui_touch)
 	ui_touch.set_gameplay_active(false)
 
@@ -335,7 +335,7 @@ func _enter_lobby() -> void:
 		ui_touch.set_gameplay_active(false)
 	if ui_shell:
 		ui_shell.visible = true
-		ui_shell.show_page(CouchMenuShell.Page.MAIN)
+		ui_shell.show_page(ArcadeMenuShell.Page.MAIN)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _start_game() -> void:
