@@ -218,8 +218,9 @@ func _setup_couch_ui() -> void:
 
 	couch_lb = ArcadeLeaderboard.new("cyber_arena")
 
-	ui_shell = ArcadeMenuShell.new("CYBER ARENA 3D", "VGLC Vector Survivor")
-	ui_shell.set_singleplayer_mode(true, "🎥 PERSPEKTIVE", "👤 PILOT & REGELN", "📊 HIGHSCORES")
+	ui_shell = ArcadeMenuShell.new("CYBER ARENA 3D")
+	ui_shell.set_singleplayer_mode(true, "PERSPEKTIVE", "PILOT & REGELN", "HIGHSCORES")
+	ui_shell.apply_theme_preset(ArcadeTheme.Preset.CYBER_CYAN)
 	ui_canvas.add_child(ui_shell)
 	ui_shell.start_requested.connect(_start_game)
 
@@ -318,8 +319,22 @@ func _update_summary() -> void:
 		ui_shell.set_summary("Pilot: %s | Ansicht: %s" % [player_name, v])
 
 func _refresh_lb() -> void:
-	if ui_lb_label and couch_lb:
-		ui_lb_label.text = couch_lb.format_table("Kills", 8)
+	if ui_shell and couch_lb:
+		var lb_box := ui_shell.extra_box.find_child("LbBox", true, false) as VBoxContainer
+		if lb_box == null:
+			var lb_scroll := ScrollContainer.new()
+			lb_scroll.custom_minimum_size = Vector2(680, 220)
+			lb_scroll.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			lb_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			ui_shell.extra_box.add_child(lb_scroll)
+			lb_box = VBoxContainer.new()
+			lb_box.name = "LbBox"
+			lb_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lb_box.add_theme_constant_override("separation", 6)
+			lb_scroll.add_child(lb_box)
+		if ui_lb_label:
+			ui_lb_label.visible = false
+		couch_lb.populate_view(lb_box, "Kills", 8)
 
 func _enter_lobby() -> void:
 	in_lobby = true
