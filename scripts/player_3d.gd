@@ -51,22 +51,19 @@ func _setup_collision() -> void:
 	col_shape.position = Vector3(0, 0.85, 0)
 	add_child(col_shape)
 
+const SCENE_CHAR := preload("res://assets/kenney_3d/character-e.glb")
+const SCENE_BLASTER := preload("res://assets/kenney_3d/blaster-a.glb")
+
 func _setup_body_mesh() -> void:
-	mesh_instance = MeshInstance3D.new()
-	var capsule = CapsuleMesh.new()
-	capsule.radius = 0.4
-	capsule.height = 1.7
-
-	var mat = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.1, 0.7, 1.0)
-	mat.emission_enabled = true
-	mat.emission = Color(0.05, 0.4, 0.9)
-	mat.emission_energy_multiplier = 1.5
-	capsule.material = mat
-
-	mesh_instance.mesh = capsule
-	mesh_instance.position = Vector3(0, 0.85, 0)
-	add_child(mesh_instance)
+	var char_inst := SCENE_CHAR.instantiate() as Node3D
+	if char_inst:
+		char_inst.scale = Vector3(0.85, 0.85, 0.85)
+		char_inst.rotation_degrees.y = 180.0
+		add_child(char_inst)
+		mesh_instance = char_inst.find_child("*", true, false) as MeshInstance3D
+	if mesh_instance == null:
+		mesh_instance = MeshInstance3D.new()
+		add_child(mesh_instance)
 
 func _setup_cameras() -> void:
 	# 1. Kopf-Knoten auf Augenhöhe (1.5m)
@@ -82,11 +79,18 @@ func _setup_cameras() -> void:
 	camera.current = true
 	head.add_child(camera)
 
-	# 3. Mündungs-Referenzpunkt (etwas vor der Kamera)
+	# 3. Mündungs-Referenzpunkt & 3D-Blaster
 	weapon_muzzle = Marker3D.new()
 	weapon_muzzle.name = "Muzzle"
 	weapon_muzzle.position = Vector3(0.2, -0.2, -0.6)
 	head.add_child(weapon_muzzle)
+
+	var blaster_inst := SCENE_BLASTER.instantiate() as Node3D
+	if blaster_inst:
+		blaster_inst.position = Vector3(0.26, -0.22, -0.42)
+		blaster_inst.rotation_degrees.y = 180.0
+		blaster_inst.scale = Vector3(0.55, 0.55, 0.55)
+		head.add_child(blaster_inst)
 
 	# 4. Optionale Third-Person Übersichtskamera (Isometrisch)
 	overhead_camera = Camera3D.new()
