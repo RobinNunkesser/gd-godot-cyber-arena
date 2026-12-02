@@ -16,7 +16,7 @@ const ArcadeMenuShell = preload("res://addons/arcade_ui/arcade_menu_shell.gd")
 const ArcadeNameModal = preload("res://addons/arcade_ui/arcade_name_modal.gd")
 const ArcadePauseOverlay = preload("res://addons/arcade_ui/arcade_pause_overlay.gd")
 const ArcadeMatchOverOverlay = preload("res://addons/arcade_ui/arcade_match_over_overlay.gd")
-const ArcadeLeaderboard = preload("res://addons/arcade_ui/arcade_leaderboard.gd")
+const ArcadeRankings = preload("res://addons/arcade_ui/arcade_rankings.gd")
 const ArcadeTouchOverlay = preload("res://addons/arcade_ui/arcade_touch_overlay.gd")
 
 @export var level_path: String = "res://levels/doom_e1m1_arena.vec"
@@ -54,7 +54,11 @@ var ui_pause: ArcadePauseOverlay = null
 var ui_match_over: ArcadeMatchOverOverlay = null
 var ui_name_modal: ArcadeNameModal = null
 var ui_touch: ArcadeTouchOverlay = null
-var couch_lb: ArcadeLeaderboard = null
+var rankings: ArcadeRankings = null
+var rankings_eternal := false
+var shots_fired := 0
+var survival_seconds := 0.0
+var result_recorded := false
 
 class Crosshair extends Control:
 	func _draw() -> void:
@@ -216,7 +220,7 @@ func _setup_couch_ui() -> void:
 	ui_canvas.layer = 30
 	add_child(ui_canvas)
 
-	couch_lb = ArcadeLeaderboard.new("cyber_arena")
+	rankings = ArcadeRankings.new("cyber_arena")
 
 	ui_shell = ArcadeMenuShell.new("CYBER ARENA 3D")
 	ui_shell.set_singleplayer_mode(true, "PERSPEKTIVE", "PILOT & REGELN", "HIGHSCORES")
@@ -248,15 +252,18 @@ func _setup_couch_ui() -> void:
 	lb_row.add_theme_constant_override("separation", 12)
 	ui_shell.extra_box.add_child(lb_row)
 	ui_lb_btn = Button.new()
-	ui_lb_btn.text = "REFRESH"
+	ui_lb_btn.text = "HIGHSCORES"
 	ui_lb_btn.custom_minimum_size = Vector2(180, 40)
-	ui_lb_btn.pressed.connect(_refresh_lb)
+	ui_lb_btn.pressed.connect(func():
+		rankings_eternal = not rankings_eternal
+		_refresh_lb()
+	)
 	lb_row.add_child(ui_lb_btn)
 	var lb_reset := Button.new()
 	lb_reset.text = "RESET"
 	lb_reset.custom_minimum_size = Vector2(150, 40)
 	lb_reset.pressed.connect(func():
-		couch_lb.reset_all()
+		rankings.reset_all()
 		_refresh_lb()
 	)
 	lb_row.add_child(lb_reset)
@@ -319,7 +326,8 @@ func _update_summary() -> void:
 		ui_shell.set_summary("Pilot: %s | Ansicht: %s" % [player_name, v])
 
 func _refresh_lb() -> void:
-	if ui_shell and couch_lb:
+	if ui_shell and rankings:
+		ui_lb_btn.text = "ANSICHT: EWIG" if rankings_eternal else "ANSICHT: HIGHSCORES"
 		var lb_box := ui_shell.extra_box.find_child("LbBox", true, false) as VBoxContainer
 		if lb_box == null:
 			var lb_scroll := ScrollContainer.new()
@@ -334,7 +342,7 @@ func _refresh_lb() -> void:
 			lb_scroll.add_child(lb_box)
 		if ui_lb_label:
 			ui_lb_label.visible = false
-		couch_lb.populate_view(lb_box, "Kills", 8)
+		rankings.populate_view(lb_box, "kills", {"kills": "KILLS", "shots": "SCHÜSSE", "seconds": "SEKUNDEN"}, rankings_eternal, -1)
 
 func _enter_lobby() -> void:
 	in_lobby = true
@@ -375,12 +383,14 @@ func _start_game() -> void:
 func _on_player_fired(spawn_pos: Vector3, shoot_dir: Vector3) -> void:
 	var proj: Projectile3D = projectile_pool.acquire() as Projectile3D
 	if proj:
+		shots_fired += 1
 		proj.fire(spawn_pos, shoot_dir)
 		drone_swarm.register_projectile(proj)
 
 func _on_player_died() -> void:
-	if in_lobby:
+	if in_lobby or result_recorded:
 		return
+	result_recorded = true
 	if player:
 		player.set_physics_process(false)
 	if drone_swarm:
@@ -389,8 +399,8 @@ func _on_player_died() -> void:
 		ui_touch.set_gameplay_active(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var kills := drone_swarm.kills_count if drone_swarm else 0
-	if couch_lb:
-		couch_lb.record_match([player_name], [player_name] if kills > 0 else [], false, {player_name: kills})
+	if rankings:
+		rankings.record_result(player_name, {"kills": kills, "shots": shots_fired, "seconds": int(survival_seconds)})
 		_refresh_lb()
 	if ui_match_over:
 		ui_match_over.open("💀 GAME OVER 💀", "Pilot: %s — Abschüsse: %d" % [player_name, kills])
@@ -399,7 +409,9 @@ func _on_perspective_changed(is_first_person: bool) -> void:
 	if crosshair:
 		crosshair.visible = is_first_person
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not in_lobby and player and player.current_health > 0:
+		survival_seconds += delta
 	_update_hud_stats()
 
 func _update_hud_stats() -> void:
@@ -433,6 +445,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_restart_arena()
 
 func _restart_arena() -> void:
+	shots_fired = 0
+	survival_seconds = 0.0
+	result_recorded = false
 	game_over_panel.visible = false
 	if drone_swarm:
 		drone_swarm.reset_all()

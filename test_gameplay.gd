@@ -11,6 +11,7 @@ const Drone3D = preload("res://scripts/drone_3d.gd")
 const Player3D = preload("res://scripts/player_3d.gd")
 const DroneSwarm = preload("res://scripts/drone_swarm.gd")
 const MainArena = preload("res://scenes/main.gd")
+const ArcadeRankings = preload("res://addons/arcade_ui/arcade_rankings.gd")
 
 func _init() -> void:
 	print("==================================================")
@@ -55,6 +56,12 @@ func _init() -> void:
 	else:
 		print("✅ TEST 6 BESTANDEN: Main-Szene Initialisierung & Game Loop")
 
+	if not test_ranking_result():
+		print("❌ TEST 7 FEHLGESCHLAGEN: Ranglisten-Ergebnis")
+		failed = true
+	else:
+		print("✅ TEST 7 BESTANDEN: Ranglisten-Ergebnis")
+
 	print("==================================================")
 	if failed:
 		print("❌ EINIGE TESTS SIND FEHLGESCHLAGEN!")
@@ -62,6 +69,29 @@ func _init() -> void:
 	else:
 		print("🎉 ALLE TESTS ERFOLGREICH ABGESCHLOSSEN!")
 		quit(0)
+
+func test_ranking_result() -> bool:
+	var arena := MainArena.new()
+	var rankings := ArcadeRankings.new("test_%d_%d" % [Time.get_unix_time_from_system(), Time.get_ticks_usec()])
+	arena.rankings = rankings
+	arena.in_lobby = false
+	arena.player_name = "Pilot"
+	arena.shots_fired = 12
+	arena.survival_seconds = 42.8
+	var swarm := DroneSwarm.new()
+	swarm.kills_count = 3
+	arena.drone_swarm = swarm
+	arena._on_player_died()
+	arena._on_player_died()
+	var entries := rankings.get_entries("kills", false)
+	var ok := entries.size() == 1
+	if ok:
+		var stats: Dictionary = entries[0]["stats"]
+		ok = stats["kills"] == 3 and stats["shots"] == 12 and stats["seconds"] == 42
+	ok = rankings.reset_all() == OK and ok
+	swarm.free()
+	arena.free()
+	return ok
 
 func test_vglc_vector_parser() -> bool:
 	var path = "res://levels/doom_e1m1_arena.vec"

@@ -42,6 +42,8 @@ Ein 3D-Ego-Shooter (*First-Person Arena Survivor*) in Godot 4, der den Übergang
 | **`[ESC]`** | Mauszeiger freigeben / fangen |
 | **`[R]`** | Arena & Schwarm zurücksetzen |
 
+Im Menü **HIGHSCORES** wechselt der Ansichtsbutton zwischen einzelnen Ergebnissen und der ewigen Rangliste. Beide zeigen Kills, abgefeuerte Schüsse und Überlebenszeit; die Rangliste summiert diese Werte je Name. Gezählt wird ab Einführung der neuen Listen; bisherige Daten bleiben separat erhalten.
+
 ---
 
 ## 🧪 Headless Tests ausführen
